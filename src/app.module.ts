@@ -1,20 +1,23 @@
 import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { Module } from '@nestjs/common';
-import { GraphQLModule } from '@nestjs/graphql';
+import { GraphQLModule, GraphQLISODateTime } from '@nestjs/graphql';
 import { AppResolver } from './app.resolver.js';
+import { AppService } from './app.service.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
   imports: [
     GraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
-      autoSchemaFile: true,
       playground: false,
       plugins: [ApolloServerPluginLandingPageLocalDefault()],
+	  path: '/src/graphql',
+	  autoSchemaFile: './src/generated/graphql/schema.graphql',
+	  sortSchema: true,
     }),
     PrismaModule,
   ],
-  providers: [AppResolver],
+  providers: [AppResolver, AppService],
 })
 export class AppModule {}
