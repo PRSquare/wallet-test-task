@@ -1,5 +1,5 @@
 FROM node:alpine
 
-COPY . .
+WORKDIR /app
 
-CMD ["npm", "run", "start:prod"]
+CMD ["./scripts/start.sh"]
