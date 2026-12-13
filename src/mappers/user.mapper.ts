@@ -9,6 +9,7 @@ export class UserMapper {
 	  id: data.id,
 	  name: data.name,
 	  accounts: [],
+	  monthlyStats: [],
 	}
   }
 }
