@@ -158,5 +158,90 @@ export class AppService {
 	return currencySym.trim().toUpperCase()
   }
 
+  async deposit(accountId: number, amount: number): Promise<Transaction | null> {
+	if (amount <= 0) {
+	  throw new Error("amonut <= 0");
+	}
+
+	const existing = await this.prisma.account.findFirst({where: {id: accountId}, select: {id: true}});
+	if (!existing) {
+	  return null; // TODO: return some code to handle missing account in resolver
+	}
+
+	const now = new Date();
+
+	const transaction = await this.prisma.transaction.create({
+	  data: {
+		accountToId: accountId,
+		amount: amount,
+		status: TransactionStatus.HELD,
+		createdAt: now,
+	  },
+	}).catch(err => {
+	  console.error(err);
+	  return null;
+	});
+
+	return TransactionMapper.toDto(transaction);
+  }
+
+  async withdraw(accountId: number, amount: number): Promise<Transaction | null> {
+	if (amount <= 0) {
+	  throw new Error("amonut <= 0");
+	}
+
+	const existing = await this.prisma.account.findFirst({where: {id: accountId}, select: {id: true}});
+	if (!existing) {
+	  return null; // TODO: return some code to handle missing account in resolver
+	}
+
+	const now = new Date();
+
+	const transaction = await this.prisma.transaction.create({
+	  data: {
+		accountFromId: accountId,
+		amount: amount,
+		status: TransactionStatus.HELD,
+		createdAt: now,
+	  },
+	}).catch(err => {
+	  console.error(err);
+	  return null;
+	});
+
+	return TransactionMapper.toDto(transaction);
+  }
+
+  async transfer(accountFromId: number, accountToId: number, amount: number): Promise<Transaction | null> {
+	if (amount <= 0) {
+	  throw new Error("amonut <= 0");
+	}
+
+	const accountTo = await this.prisma.account.findFirst({where: {id: accountToId}, select: {id: true}});
+	if (!accountTo) {
+	  return null; // TODO: return some code to handle missing account in resolver
+	}
+
+	const accountFrom = await this.prisma.account.findFirst({where: {id: accountFromId}, select: {id: true}});
+	if (!accountFrom) {
+	  return null; // TODO: return some code to handle missing account in resolver
+	}
+
+	const now = new Date();
+
+	const transaction = await this.prisma.transaction.create({
+	  data: {
+		accountToId: accountToId,
+		accountFromId: accountFromId,
+		amount: amount,
+		status: TransactionStatus.HELD,
+		createdAt: now,
+	  },
+	}).catch(err => {
+	  console.error(err);
+	  return null;
+	});
+
+	return TransactionMapper.toDto(transaction);
   }
 }

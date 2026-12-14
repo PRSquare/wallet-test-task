@@ -5,7 +5,8 @@ import {Prisma} from '../generated/prisma/client.js';
 import {TransactionStatus} from '../generated/prisma/enums.js'
 import {TransactionMapper} from './transaction.mapper.js';
 
-type AccountWithTransactions = Prisma.AccountGetPayload<{ include: {incoming: true, outgoing: true} }>
+// TODO: move from mapper
+export type AccountWithTransactions = Prisma.AccountGetPayload<{ include: {incoming: true, outgoing: true} }>
 
 export class AccountMapper {
   static readonly toDto = (data: AccountWithTransactions | null): Account | null => {
