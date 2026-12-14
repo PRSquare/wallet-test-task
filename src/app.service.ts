@@ -2,15 +2,18 @@ import { Injectable, Inject } from '@nestjs/common';
 import { PrismaService } from './prisma/prisma.service.js';
 import { User } from './models/user.model.js';
 import { Account } from './models/account.model.js';
+import { Transaction } from './models/transaction.model.js';
 import { MonthlyStat } from './models/monthly_stats.model.js';
 import { UserMapper } from './mappers/user.mapper.js';
 import { AccountMapper } from './mappers/account.mapper.js';
+import { TransactionMapper } from './mappers/transaction.mapper.js';
 import { TransactionStatus } from './generated/prisma/enums.js'
+import {firstDayOfMonth, monthsBefore, monthsBetweenDates} from './utils/date_functions.js';
+import type { AccountWithTransactions } from './mappers/account.mapper.js';
 import type { Transaction as TransactionModel } from './generated/prisma/client.ts';
-import {ComputableMonth} from './utils/computable_month.js';
 
 type DataByMonth = {
-  month: ComputableMonth,
+  month: Date,
   income: number,
   expense: number,
   count: number,
@@ -20,9 +23,9 @@ type DataByMonth = {
 @Injectable()
 export class AppService {
   private currencyRates = new Map([
-	['gbp', 1.29],
-	['usd', 1],
-	['eur', 1.08],
+	['GBP', 1.29],
+	['USD', 1],
+	['EUR', 1.08],
   ]);
 
   constructor(
@@ -39,6 +42,7 @@ export class AppService {
 	  .then(records => records.map(AccountMapper.toDto).filter(ac => ac !== null));
   }
 
+  /** returns a per-month stats for all accounts. All currencies are converted to a default currency */
   async getStats(userId: number, dateFrom: Date, dateTo: Date): Promise<MonthlyStat[]> {
 	if (dateTo < dateFrom) {
 	  throw new Error('dateTo < dateFrom');
@@ -70,71 +74,54 @@ export class AppService {
 	  return [];
 	});
 
-	// TODO: consider creating a domain-layer types with methods for this stuff
+	// helper functinos
 	const summBalance = (acc: number, t: TransactionModel): number => acc + t.amount;
 	const isCompleted = (t: TransactionModel): boolean => t.status === TransactionStatus.COMPLETED;
+	const dateToMapKey = (d: Date): string => firstDayOfMonth(d).toISOString()
+	const mapTransactionByMonth = (transactionsByMonth: Map<string, TransactionModel[]>, t: TransactionModel): Map<string, TransactionModel[]> => {
+	  const key = dateToMapKey(t.createdAt);
+	  const existing = transactionsByMonth.get(key) ?? [];
+	  transactionsByMonth.set(
+		key,
+		[...existing, t]
+	  );
+	  return transactionsByMonth;
+	}
+	/** prepares stats for map */
+	const getAccountStatsByMonths = (account: AccountWithTransactions): Map<string, DataByMonth> => {
+	  const incomingByMonth = account.incoming.filter(isCompleted).reduce(mapTransactionByMonth, new Map<string, TransactionModel[]>());
+	  const outgoingByMonth = account.outgoing.filter(isCompleted).reduce(mapTransactionByMonth, new Map<string, TransactionModel[]>());
 
-	const getAccountStatsByMonths = (account) => {
-	  const mapTransactionByMonth = (transactionsByMonth: Map<string, TransactionModel[]>, t: TransactionModel) => {
-		const key = new ComputableMonth(t.createdAt).toISOString();
+	  const months = Array.from({length: monthsBetweenDates(dateFrom, dateTo)}, (_, i) => firstDayOfMonth(monthsBefore(dateTo, i)));
 
-		const existing = transactionsByMonth.get(key);
-		transactionsByMonth.set(
-		  key,
-		  [...(existing ?? []), t]
-		);
+	  return new Map<string, DataByMonth>(months.map(month => {
+		const incoming = incomingByMonth.get(month.toISOString()) ?? [];
+		const outgoing = outgoingByMonth.get(month.toISOString()) ?? [];
 
-		return transactionsByMonth;
-	  }
+		const income = incoming.reduce(summBalance, 0) ?? 0;
+		const expense = outgoing.reduce(summBalance, 0) ?? 0;
 
-	  try {
-		const incomingByMonth = account.incoming.filter(isCompleted).reduce(mapTransactionByMonth, new Map<string, TransactionModel[]>());
-
-		const outgoingByMonth = account.outgoing.filter(isCompleted).reduce(mapTransactionByMonth, new Map<string, TransactionModel[]>());
-
-		const toMonth = new ComputableMonth(dateTo)
-
-		const monthFrom = new ComputableMonth(dateFrom);
-		const monthTo = new ComputableMonth(dateTo);
-
-		const months = Array.from({length: monthTo.diff(monthFrom) + 1}, (_, i) => monthTo.before(i));
-
-		return new Map<string, DataByMonth>(months.map(month => {
-		  const incoming = incomingByMonth.get(month.toISOString()) ?? [];
-		  const outgoing = outgoingByMonth.get(month.toISOString()) ?? [];
-
-		  const income = incoming.reduce(summBalance, 0) ?? 0;
-		  const expense = outgoing.reduce(summBalance, 0) ?? 0;
-
-		  return [
-			month.toISOString(),
-			{
-			  month: month,
-			  income,
-			  expense,
-			  count: incoming.length + outgoing.length,
-			  currency: account.currency,
-			} as DataByMonth,
-			];
-		}));
-	  } catch (err) {
-		console.error(err);
-		throw err;
-	  }
+		return [
+		  dateToMapKey(month),
+		  {
+			month: month,
+			income,
+			expense,
+			count: incoming.length + outgoing.length,
+			currency: account.currency,
+		  } as DataByMonth,
+		];
+	  }));
 	}
 
-	// array of maps
-	const accountsStatsByMonths = accounts.map(getAccountStatsByMonths);
 
-	const monthFrom = new ComputableMonth(dateFrom);
-	const monthTo = new ComputableMonth(dateTo);
-
-	const months = Array.from({length: monthTo.diff(monthFrom) + 1}, (_, i) => monthTo.before(i));
-
-	try {
-	return months.map(month => {
-	  return accountsStatsByMonths.reduce((totalStats, accountStats) => {
-		const monthlyStats = accountStats.get(month.toISOString());
+	type AccumulateStatsCallback = (MonthlyStat, DataByMonth) => MonthlyStat;
+	/** closure to prepare a function for reduce */
+	const prepareSummMonthlyStats = (month: Date): AccumulateStatsCallback => {
+	  const monthKey = dateToMapKey(month);
+	  /** accumulates monthly stats across multiple accounts */
+	  return (totalStats: MonthlyStat, accountStats: Map<string, DataByMonth>): MonthlyStat => {
+		const monthlyStats = accountStats.get(monthKey);
 		if (!monthlyStats) return totalStats;
 		const data = {
 		  month: totalStats.month,
@@ -143,20 +130,22 @@ export class AppService {
 		  count : totalStats.count + monthlyStats.count,
 		}
 		return data;
-	  }, {
-		month: month.toDate(),
-		income: 0,
-		expense: 0,
-		count: 0,
-	  });
-	});
-	} catch (err) {
-	  console.error(err);
-	  return [];
+	  }
 	}
+
+	// for each account get the map string(date): DataByMonth - stats for month
+	const accountsStatsByMonths = accounts.map(getAccountStatsByMonths);
+
+	const months = Array.from({length: monthsBetweenDates(dateFrom, dateTo)}, (_, i) => firstDayOfMonth(monthsBefore(dateTo, i)));
+	return months
+	  .map(month => {
+		const summMonthlyStats = prepareSummMonthlyStats(month);
+		// accumulate stats across accounts for each month
+		return accountsStatsByMonths.reduce(summMonthlyStats, new MonthlyStat(month));
+	  }).filter(stats => stats.count !== 0); // remove months without transactions
   }
 
-  private toStatCurrency(fromCurrency: string, amount: number) {
+  private toStatCurrency(fromCurrency: string, amount: number): number {
 	const currencySym = this.formatCurrency(fromCurrency)
 	if (!this.currencyRates.has(currencySym)) {
 	  throw new Error(`no currency rate for ${fromCurrency}`);
@@ -166,6 +155,8 @@ export class AppService {
   }
 
   private formatCurrency(currencySym: string): string {
-	return currencySym.trim().toLowerCase()
+	return currencySym.trim().toUpperCase()
+  }
+
   }
 }
