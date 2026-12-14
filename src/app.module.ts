@@ -5,6 +5,8 @@ import { GraphQLModule, GraphQLISODateTime } from '@nestjs/graphql';
 import { AppResolver } from './app.resolver.js';
 import { AppService } from './app.service.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { TransactionProcessorService } from './transaction_processor.service.js';
+import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
   imports: [
@@ -17,7 +19,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
 	  sortSchema: true,
     }),
     PrismaModule,
+	ScheduleModule.forRoot(),
   ],
-  providers: [AppResolver, AppService],
+  providers: [AppResolver, AppService, TransactionProcessorService],
 })
 export class AppModule {}

@@ -49,3 +49,12 @@ enum TransactionStatus {
 
   @@map("transaction_status")
 }
+
+model Cursors {
+  id              Int    @id @default(autoincrement())
+  name            String @unique
+  lastProcessedId Int    @map("last_processed_id")
+
+  @@index([name], type: Hash)
+  @@map("cursors")
+}
