@@ -6,6 +6,7 @@ import { AppResolver } from './app.resolver.js';
 import { AppService } from './app.service.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { TransactionProcessorService } from './transaction_processor.service.js';
+import { CurrencyConversionService } from './currency_conversion.service.js';
 import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
@@ -21,6 +22,6 @@ import { ScheduleModule } from '@nestjs/schedule';
     PrismaModule,
 	ScheduleModule.forRoot(),
   ],
-  providers: [AppResolver, AppService, TransactionProcessorService],
+  providers: [AppResolver, AppService, TransactionProcessorService, CurrencyConversionService],
 })
 export class AppModule {}

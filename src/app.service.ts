@@ -9,6 +9,7 @@ import { AccountMapper } from './mappers/account.mapper.js';
 import { TransactionMapper } from './mappers/transaction.mapper.js';
 import { TransactionStatus } from './generated/prisma/enums.js'
 import {firstDayOfMonth, monthsBefore, monthsBetweenDates} from './utils/date_functions.js';
+import { CurrencyConversionService } from './currency_conversion.service.js';
 import type { AccountWithTransactions } from './mappers/account.mapper.js';
 import type { Transaction as TransactionModel } from './generated/prisma/client.ts';
 
@@ -22,14 +23,11 @@ type DataByMonth = {
 
 @Injectable()
 export class AppService {
-  private currencyRates = new Map([
-	['GBP', 1.29],
-	['USD', 1],
-	['EUR', 1.08],
-  ]);
+  private readonly statsCurrency = 'USD';
 
   constructor(
 	@Inject(PrismaService) private readonly prisma: PrismaService,
+	@Inject(CurrencyConversionService) private readonly currencyConversionService: CurrencyConversionService,
   ) {}
 
   findUserByName(name: string): Promise<User | null> {
@@ -125,8 +123,8 @@ export class AppService {
 		if (!monthlyStats) return totalStats;
 		const data = {
 		  month: totalStats.month,
-		  income: totalStats.income + this.toStatCurrency(monthlyStats.currency, monthlyStats.income),
-		  expense: totalStats.expense + this.toStatCurrency(monthlyStats.currency, monthlyStats.expense),
+		  income: totalStats.income + this.currencyConversionService.convert(monthlyStats.currency, this.statsCurrency, monthlyStats.income),
+		  expense: totalStats.expense + this.currencyConversionService.convert(monthlyStats.currency, this.statsCurrency, monthlyStats.expense),
 		  count : totalStats.count + monthlyStats.count,
 		}
 		return data;
@@ -143,19 +141,6 @@ export class AppService {
 		// accumulate stats across accounts for each month
 		return accountsStatsByMonths.reduce(summMonthlyStats, new MonthlyStat(month));
 	  }).filter(stats => stats.count !== 0); // remove months without transactions
-  }
-
-  private toStatCurrency(fromCurrency: string, amount: number): number {
-	const currencySym = this.formatCurrency(fromCurrency)
-	if (!this.currencyRates.has(currencySym)) {
-	  throw new Error(`no currency rate for ${fromCurrency}`);
-	}
-
-	return amount * this.currencyRates.get(currencySym)!;
-  }
-
-  private formatCurrency(currencySym: string): string {
-	return currencySym.trim().toUpperCase()
   }
 
   async deposit(accountId: number, amount: number): Promise<Transaction | null> {
