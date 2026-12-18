@@ -14,8 +14,8 @@ export class MonthlyStat {
   @Field(type => Int)
   count: number;
 
-  constructor(month: Date) {
-	this.month = month;
+  constructor(month: Date | string) {
+	this.month = new Date(month)
 	this.income = 0;
 	this.expense = 0;
 	this.count = 0;

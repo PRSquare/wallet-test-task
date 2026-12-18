@@ -41,17 +41,23 @@ export class AppService {
   }
 
   /** returns a per-month stats for all accounts. All currencies are converted to a default currency */
-  async getStats(userId: number, dateFrom: Date, dateTo: Date): Promise<MonthlyStat[]> {
-	if (dateTo < dateFrom) {
+  async getStats(userId: number, dateFrom: Date | null = null, dateTo: Date | null = null): Promise<MonthlyStat[]> {
+	if (dateTo != null && dateFrom && dateTo < dateFrom) {
 	  throw new Error('dateTo < dateFrom');
 	}
 
-	const inScopeCodition = {
-	  AND: [
-		{ createdAt: { gte: dateFrom } },
-		{ createdAt: { lte: dateTo } },
-	  ],
-	};
+	const inScopeCodition = (() => {
+	  if (dateFrom != null && dateTo != null)
+		return { AND: [
+		  { createdAt: { gte: dateFrom } },
+		  { createdAt: { lte: dateTo } },
+		]};
+	  if (dateFrom != null)
+		return { createdAt: { gte: dateFrom } };
+	  if (dateTo != null)
+		return { createdAt: { gte: dateTo } };
+	  return {}
+	})();
 
 	const accounts = await this.prisma.account.findMany({
 	  where: {
@@ -85,12 +91,21 @@ export class AppService {
 	  );
 	  return transactionsByMonth;
 	}
+
 	/** prepares stats for map */
-	const getAccountStatsByMonths = (account: AccountWithTransactions): Map<string, DataByMonth> => {
+	const getAccountStatsByMonths = (account: AccountWithTransactions): Map<string, DataByMonth> => { 
 	  const incomingByMonth = account.incoming.filter(isCompleted).reduce(mapTransactionByMonth, new Map<string, TransactionModel[]>());
 	  const outgoingByMonth = account.outgoing.filter(isCompleted).reduce(mapTransactionByMonth, new Map<string, TransactionModel[]>());
 
-	  const months = Array.from({length: monthsBetweenDates(dateFrom, dateTo)}, (_, i) => firstDayOfMonth(monthsBefore(dateTo, i)));
+	  const incomingDates = Array.from(
+		new Set(
+		  account.incoming.map(transaction => transaction.createdAt).filter(d => d != null).map(firstDayOfMonth)
+		));
+	  const outgoingDates = Array.from(
+		new Set(
+		  account.outgoing.map(transaction => transaction.createdAt).filter(d => d != null).map(firstDayOfMonth)
+		));
+	  const months = Array.from(new Set([...incomingDates, ...outgoingDates]));
 
 	  return new Map<string, DataByMonth>(months.map(month => {
 		const incoming = incomingByMonth.get(month.toISOString()) ?? [];
@@ -115,11 +130,10 @@ export class AppService {
 
 	type AccumulateStatsCallback = (MonthlyStat, DataByMonth) => MonthlyStat;
 	/** closure to prepare a function for reduce */
-	const prepareSummMonthlyStats = (month: Date): AccumulateStatsCallback => {
-	  const monthKey = dateToMapKey(month);
+	const prepareSummMonthlyStats = (key: string): AccumulateStatsCallback => {
 	  /** accumulates monthly stats across multiple accounts */
 	  return (totalStats: MonthlyStat, accountStats: Map<string, DataByMonth>): MonthlyStat => {
-		const monthlyStats = accountStats.get(monthKey);
+		const monthlyStats = accountStats.get(key);
 		if (!monthlyStats) return totalStats;
 		const data = {
 		  month: totalStats.month,
@@ -130,12 +144,16 @@ export class AppService {
 		return data;
 	  }
 	}
-
 	// for each account get the map string(date): DataByMonth - stats for month
-	const accountsStatsByMonths = accounts.map(getAccountStatsByMonths);
+	const accountsStatsByMonths: Map<string, DataByMonth>[] = accounts.map(getAccountStatsByMonths);
 
-	const months = Array.from({length: monthsBetweenDates(dateFrom, dateTo)}, (_, i) => firstDayOfMonth(monthsBefore(dateTo, i)));
-	return months
+	const allMonthsKeys: string[] = Array.from(
+	  new Set(
+		accountsStatsByMonths.flatMap((accStat: Map<string, DataByMonth>) => Array.from(accStat.keys()))
+	  )
+	);
+
+	return allMonthsKeys
 	  .map(month => {
 		const summMonthlyStats = prepareSummMonthlyStats(month);
 		// accumulate stats across accounts for each month

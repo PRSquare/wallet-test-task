@@ -25,12 +25,7 @@ export class AppResolver {
   @ResolveField()
   async monthlyStats(@Parent() user: User) {
 	const { id } = user;
-	const dateTo = new Date()
-	const statsWindowMonths = 12;
-	const dateFromYear = dateTo.getFullYear() - (Math.floor(statsWindowMonths / 12));
-	const dateFromMonth = dateTo.getMonth() - statsWindowMonths % 12;
-	const dateFrom = new Date(`${dateFromYear.toFixed()}-${dateFromMonth.toFixed()}-01`);
-	return await this.service.getStats(id, dateFrom, dateTo);
+	return await this.service.getStats(id);
   }
 
   @Mutation(() => Transaction)
