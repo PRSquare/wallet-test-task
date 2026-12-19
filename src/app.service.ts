@@ -162,7 +162,7 @@ export class AppService {
 	  throw new Error("amonut <= 0");
 	}
 
-	const existing = await this.prisma.account.findFirst({where: {id: accountId}, select: {id: true}});
+	const existing = await this.prisma.account.findUnique({where: {id: accountId}, select: {id: true}});
 	if (!existing) {
 	  return null; // TODO: return some code to handle missing account in resolver
 	}

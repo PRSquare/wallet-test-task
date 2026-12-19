@@ -31,7 +31,7 @@ export class AccountMapper {
 	  id: data.id,
 	  currency: data.currency,
 	  balance: completedDeposits - completedWithdrawals,
-	  available: completedDeposits - heldWithdrawals,
+	  available: completedDeposits - completedWithdrawals - heldWithdrawals,
 	  transactions: ([] as Transaction[]).concat(
 		data.incoming?.map(TransactionMapper.toDto).filter(t => t !== null),
 		data.outgoing?.map(TransactionMapper.toDto).filter(t => t !== null),
