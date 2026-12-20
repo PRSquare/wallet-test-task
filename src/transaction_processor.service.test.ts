@@ -8,6 +8,7 @@ import { Prisma } from './generated/prisma/client.js';
 import { uniqueArray } from './utils/unique_array.js';
 import type { Transaction as TransactionModel } from './generated/prisma/client.js';
 import type { AccountWithTransactions } from './mappers/account.mapper.js';
+import type { TransactionWithParent } from './transaction_processor.service.ts';
 
 function prepareGetId(start = 1) {
   let lastId = start;
@@ -73,7 +74,7 @@ describe('TransactionProcessorService', () => {
 	const expectedLastProcessedId = 2;
 	const expectedNumberOfTransactions = 3;
 
-	const transactions: TransactionModel[] = [
+	const transactions: TransactionWithParent[] = [
 	  {
 		id: 1,
 		accountFromId: null,
@@ -82,6 +83,7 @@ describe('TransactionProcessorService', () => {
 		status: TransactionStatus.HELD,
 		createdAt: new Date("2026-11-01"),
 		parentId: null,
+		parent: null,
 	  },
 	  {
 		id: 2,
@@ -91,6 +93,7 @@ describe('TransactionProcessorService', () => {
 		status: TransactionStatus.HELD,
 		createdAt: new Date("2026-11-01"),
 		parentId: null,
+		parent: null,
 	  },
 	];
 
@@ -199,12 +202,27 @@ describe('TransactionProcessorService', () => {
 	  const result = await transactionProcessorService.getTransactionToProcess();
 	  expect(result).toBe(null);
 	});
+
+	it('should query parent transaction before processing child if present', async () => {
+	  const expectedWhere = [
+	    { parent: { is: null } },
+		{ parent: {
+		  status: { not: TransactionStatus.HELD } }
+		}
+	  ];
+
+	  await transactionProcessorService.getTransactionToProcess();
+
+	  expect(txMock.transaction.findFirst).toHaveBeenCalledOnce();
+	  const [ args ] = txMock.transaction.findFirst.mock.calls[0];
+	  expect(args.where.OR).toEqual(expectedWhere);
+	});
   });
 
   describe('processTransactions', () => {
 	const transactionId = 1;
 	const expectedAccId = 1;
-	const transaction: TransactionModel = {
+	const transaction: TransactionWithParent = {
 	  id: 1,
 	  accountFromId: expectedAccId,
 	  accountToId: 2,
@@ -212,6 +230,7 @@ describe('TransactionProcessorService', () => {
 	  status: TransactionStatus.HELD,
 	  createdAt: new Date("2026-11-01"),
 	  parentId: null,
+	  parent: null,
 	};
 
 	const accounts: AccountWithTransactions[] = [
@@ -410,6 +429,59 @@ describe('TransactionProcessorService', () => {
 	  const result = await transactionProcessorService.processTransaction(transaction);
 	  await expect(result).toBe(false);
 	});
+
+	it('should set status to FAILED for the child transaction if parent transaction has atatus FAILED', async () => {
+	  const transaction = {
+		id: 2,
+		accountFromId: null,
+		accountToId: 1,
+		amount: 1000.0,
+		status: TransactionStatus.HELD,
+		createdAt: new Date("2026-11-01"),
+		parentId: null,
+		parent: {
+		  id: 1,
+		  accountFromId: null,
+		  accountToId: 1,
+		  amount: 1000.0,
+		  status: TransactionStatus.FAILED,
+		  createdAt: new Date("2026-11-01"),
+		  parentId: null,
+		  parent: null
+		},		
+	  };
+	  await transactionProcessorService.processTransaction(transaction);
+
+	  expect(txMock.transaction.update).toHaveBeenCalledOnce()
+	  const [args] = txMock.transaction.update.mock.calls[0];
+	  expect(args.data.status).toEqual(TransactionStatus.FAILED);
+	});
+	it('should normally process the tranasction for the child transaction if parent transaction has atatus COMPLETED', async () => {
+	  const transaction = {
+		id: 2,
+		accountFromId: null,
+		accountToId: 1,
+		amount: 1000.0,
+		status: TransactionStatus.HELD,
+		createdAt: new Date("2026-11-01"),
+		parentId: null,
+		parent: {
+		  id: 1,
+		  accountFromId: null,
+		  accountToId: 1,
+		  amount: 1000.0,
+		  status: TransactionStatus.COMPLETED,
+		  createdAt: new Date("2026-11-01"),
+		  parentId: null,
+		  parent: null
+		},		
+	  };
+	  await transactionProcessorService.processTransaction(transaction);
+
+	  expect(txMock.transaction.update).toHaveBeenCalledOnce()
+	  const [args] = txMock.transaction.update.mock.calls[0];
+	  expect(args.data.status).toEqual(TransactionStatus.COMPLETED);
+	});
   });
   
   describe('moveCursorBack', () => {
@@ -520,6 +592,7 @@ describe('TransactionProcessorService', () => {
 		status: TransactionStatus.HELD,
 		createdAt: new Date("2026-11-01"),
 		parentId: null,
+		parent: null,
 	  });
 	  
 	  vi.spyOn(transactionProcessorService, 'processTransaction').mockResolvedValue(true);
@@ -540,6 +613,7 @@ describe('TransactionProcessorService', () => {
 		status: TransactionStatus.HELD,
 		createdAt: new Date("2026-11-01"),
 		parentId: null,
+		parent: null,
 	  });
 	  
 	  vi.spyOn(transactionProcessorService, 'processTransaction').mockResolvedValue(false);
@@ -552,4 +626,3 @@ describe('TransactionProcessorService', () => {
 	});
   });
 });
-

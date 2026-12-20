@@ -9,6 +9,8 @@ import { uniqueArray } from './utils/unique_array.js';
 import type { AccountWithTransactions } from './mappers/account.mapper.js';
 import type { Transaction as TransactionModel } from './generated/prisma/client.ts';
 
+export type TransactionWithParent = Prisma.TransactionGetPayload<{ include: { parent: true } }>
+
 @Injectable()
 export class TransactionProcessorService {
   private readonly cursorName = 'last_processed_transaction';
@@ -23,13 +25,16 @@ export class TransactionProcessorService {
   constructor(
 	@Inject(PrismaService) private readonly prisma: PrismaService,
   ) {}
-
-  @Cron(CronExpression["EVERY_5_SECONDS"])
+  
+  @Cron(CronExpression["EVERY_SECOND"])
   async transactionsWorker() {
-	const needToRun = await this.prisma.transaction.findFirst({where: {status: TransactionStatus.HELD}}).then(res => res != null);
+	const needToRun = await this.prisma.transaction.findFirst({
+	  where: { status: TransactionStatus.HELD },
+	}).then(res => res != null);
 	if (!needToRun) return;
 
 	const transaction = await this.getTransactionToProcess();
+
 	if (!transaction) return;
 
 	const ok = await this.processTransaction(transaction);
@@ -40,7 +45,7 @@ export class TransactionProcessorService {
 	await this.moveCursorBack(failedTransactionId);
   }
   
-  getTransactionToProcess(): Promise<TransactionModel | null> {
+  getTransactionToProcess(): Promise<TransactionWithParent | null> {
 	return this.prisma.$transaction(async (tx) => {
 	  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.locksTable.cursorsTable})`;
 
@@ -66,9 +71,16 @@ export class TransactionProcessorService {
 		where: {
 		  id: { gt: procCursor.lastProcessedId },
 		  status: TransactionStatus.HELD,
+		  OR: [
+			{ parent: { is: null } },
+			{ parent: {
+			  status: { not: TransactionStatus.HELD } }
+			},
+		  ],
 		},
+		include: { parent: true }
 	  });
-
+	  
 	  if (!transaction) return null;
 
 	  const lastProcessedId = transaction.id;
@@ -88,15 +100,11 @@ export class TransactionProcessorService {
   }
 
   
-  processTransaction(transaction: TransactionModel): Promise<boolean> {	
+  processTransaction(transaction: TransactionWithParent): Promise<boolean> {	
 	return this.prisma.$transaction(async (tx) => {
-	  
 	  const accountFromId = transaction.accountFromId;
 	  const accountToId = transaction.accountToId;
 
-	  if (accountFromId)
-		await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.locksTable.accountsTable}, ${accountFromId})`;
- 
 	  const getAccount = async (accountId: number | null): Promise<Account | null> => {
 		if (!accountId) return null
 		return await tx.account.findUnique({
@@ -110,11 +118,18 @@ export class TransactionProcessorService {
 		}).then(AccountMapper.toDto)
 	  }
 	  
-	  const accountFrom = await getAccount(accountFromId);
-
-	  const accountTo = await getAccount(accountToId);
-
-	  const isTransactionValid = (): boolean => {
+	  const isTransactionValid = async (): Promise<boolean> => {
+		if (transaction.parent?.status == TransactionStatus.FAILED) {
+		  return false;
+		}
+		
+		if (accountFromId)
+		  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.locksTable.accountsTable}, ${accountFromId})`;
+		
+		
+		const accountFrom = await getAccount(accountFromId);
+		const accountTo = await getAccount(accountToId);
+		
 		if (accountFromId) {
 		  if (!accountFrom) {
 			return false;
@@ -135,7 +150,7 @@ export class TransactionProcessorService {
 		return true;
 	  }
 
-	  const transactionStatus = isTransactionValid() ? TransactionStatus.COMPLETED : TransactionStatus.FAILED;
+	  const transactionStatus = await isTransactionValid() ? TransactionStatus.COMPLETED : TransactionStatus.FAILED;
 	  
 	  await tx.transaction.update({
 		where: {
