@@ -33,7 +33,7 @@ export class AppResolver {
 	@Args({name: 'accountId', type: () => Int}) accountId: number,
 	@Args({name: 'amount', type: () => Float}) amount: number,
   ) {
-	if (amount < 0) throw new Error("amount < 0");
+	if (amount <= 0) throw new Error("amount <= 0");
 	return await this.service.deposit(accountId, amount);
   }
 
@@ -42,7 +42,7 @@ export class AppResolver {
 	@Args({name: 'accountId', type: () => Int}) accountId: number,
 	@Args({name: 'amount', type: () => Float}) amount: number,
   ) {
-	if (amount < 0) throw new Error("amount < 0");
+	if (amount <= 0) throw new Error("amount <= 0");
 	return await this.service.withdraw(accountId, amount);
   }
 
