@@ -1,9 +1,11 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from './prisma/prisma.service.js';
+import { Prisma } from './generated/prisma/client.js';
 import { TransactionStatus } from './generated/prisma/enums.js';
 import { AccountMapper } from './mappers/account.mapper.js';
 import { Account } from './models/account.model.js';
+import { uniqueArray } from './utils/unique_array.js';
 import type { AccountWithTransactions } from './mappers/account.mapper.js';
 import type { Transaction as TransactionModel } from './generated/prisma/client.ts';
 
@@ -19,12 +21,27 @@ export class TransactionProcessorService {
   ) {}
 
   @Cron(CronExpression["EVERY_5_SECONDS"])
-  async processTransactions() {
-	// step 1:
-	// 1. take the last_processed cursor value (id)
-	// 2. batch-request N transactions with status=HELD. store locally
-	// 3. update the last_processed cursor value
-	const { procCursor, lastProcessedId, transactions } = await this.prisma.$transaction(async (tx) => {
+  async transactionsWorker() {
+	const transactions: TransactionModel[] = await this.getTransactionsToProcess();
+	if (transactions.length === 0) return;
+
+	const ok = await this.processTransactions(transactions);
+
+	// do not update cursor if batch processing succeeded
+	if (ok) return;
+
+	const firstFailedId = transactions.map(t => t.id).sort()[0];
+	// if procCursor does not exist the function will return in the very begining
+
+	await this.moveCursorBack(firstFailedId);
+  }
+
+  // step 1:
+  // 1. take the last_processed cursor value (id)
+  // 2. batch-request N transactions with status=HELD. store locally
+  // 3. update the last_processed cursor value
+  getTransactionsToProcess(): Promise<TransactionModel[]> {
+	return this.prisma.$transaction(async (tx) => {
 	  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.lockId})`;
 
 	  const procCursor = await tx.cursors
@@ -33,7 +50,7 @@ export class TransactionProcessorService {
 		})
 		.then(cursor => {
 		  if (!cursor) {
-			return this.prisma.cursors.create({
+			return tx.cursors.create({
 			  data: { name: this.cursorName, lastProcessedId: 0 }
 			});
 		  }
@@ -54,10 +71,10 @@ export class TransactionProcessorService {
 	  }).then(ts => ts.filter(t => t !== null));
 
 	  if (transactions.length === 0) {
-		return {procCursor, lastProcessedId: 0, transactions: []};
+		return [];
 	  }
 
-	  const lastProcessedId = procCursor.lastProcessedId + transactions.length;
+	  const lastProcessedId = transactions.map(t => t.id).sort((a, b) => b - a)[0];
 
 	  await tx.cursors.update({
 		data: { lastProcessedId },
@@ -69,27 +86,23 @@ export class TransactionProcessorService {
 		  throw err;
 		});
 
-	  return {
-		procCursor,
-		lastProcessedId,
-		transactions,
-	  }
+	  return transactions
 	});
+  }
 
-	if (transactions.length === 0) return;
-
-	// step 2:
-	// for each transaction in one db transaction:
-	// if accountFrom is present calculate the balance for this account
-	// if witdrawal amount is > account balance - cancle the transaction
-	// else set status complete
-	// if transaction fails store failed transaction id in failed array
-	const ok = await this.prisma.$transaction(async (tx) => {
+  // step 2:
+  // for each transaction in one db transaction:
+  // if accountFrom is present calculate the balance for this account
+  // if witdrawal amount is > account balance - cancle the transaction
+  // else set status complete
+  // if transaction fails store failed transaction id in failed array
+  processTransactions(transactions: TransactionModel[]): Promise<boolean> {	
+	return this.prisma.$transaction(async (tx) => {
 	  const failedTransactions: number[] = [];
 	  const completedTransactions: number[] = [];
 
-	  const accountFromIds = transactions.map(t => t.accountFromId).filter(ac => ac !== null);
-	  const accountToIds = transactions.map(t => t.accountToId).filter(ac => ac !== null);
+	  const accountFromIds = uniqueArray(transactions.map(t => t.accountFromId).filter(ac => ac !== null));
+	  const accountToIds = uniqueArray(transactions.map(t => t.accountToId).filter(ac => ac !== null));
 
 	  const accountsFromData =  accountFromIds.length !== 0 ?
 		await tx.account.findMany({
@@ -178,18 +191,15 @@ export class TransactionProcessorService {
 	}).catch(err => {
 	  this.logger.error(err);
 	  return false;
-	})
+	});
+  }
 
-	// step 3:
-	// if failed array is not empty sort it and take the smallest id from it
-	// get the value of last_processed cursor
-	// if the value of last_processed is > than smallest id - update the value
-	if (!ok) return;
-
-	const firstFailedId = transactions.map(t => t.id).sort()[0];
-
-	// if procCursor does not exist the function will return in the very begining
-	await this.prisma.cursors.updateMany({
+  // step 3:
+  // if failed array is not empty sort it and take the smallest id from it
+  // get the value of last_processed cursor
+  // if the value of last_processed is > than smallest id - update the value
+  moveCursorBack(firstFailedId: number): Promise<Prisma.BatchPayload> {
+	return this.prisma.cursors.updateMany({
 	  data: { lastProcessedId: firstFailedId - 1 },
 	  where: {
 		name: this.cursorName,
@@ -201,4 +211,5 @@ export class TransactionProcessorService {
 	  throw err;
 	});
   }
+
 }
