@@ -12,37 +12,37 @@ import type { Transaction as TransactionModel } from './generated/prisma/client.
 @Injectable()
 export class TransactionProcessorService {
   private readonly cursorName = 'last_processed_transaction';
-  private readonly lockId = 1;
   private readonly batchSize = 10;
   private readonly logger = new Logger(TransactionProcessorService.name);
 
+  private readonly locksTable = {
+	cursorsTable: 1,
+	accountsTable: 2,
+  };
+  
   constructor(
 	@Inject(PrismaService) private readonly prisma: PrismaService,
   ) {}
 
   @Cron(CronExpression["EVERY_5_SECONDS"])
   async transactionsWorker() {
-	const transactions: TransactionModel[] = await this.getTransactionsToProcess();
-	if (transactions.length === 0) return;
+	const needToRun = await this.prisma.transaction.findFirst({where: {status: TransactionStatus.HELD}}).then(res => res != null);
+	if (!needToRun) return;
 
-	const ok = await this.processTransactions(transactions);
+	const transaction = await this.getTransactionToProcess();
+	if (!transaction) return;
 
-	// do not update cursor if batch processing succeeded
+	const ok = await this.processTransaction(transaction);
+
 	if (ok) return;
 
-	const firstFailedId = transactions.map(t => t.id).sort()[0];
-	// if procCursor does not exist the function will return in the very begining
-
-	await this.moveCursorBack(firstFailedId);
+	const failedTransactionId = transaction.id;
+	await this.moveCursorBack(failedTransactionId);
   }
-
-  // step 1:
-  // 1. take the last_processed cursor value (id)
-  // 2. batch-request N transactions with status=HELD. store locally
-  // 3. update the last_processed cursor value
-  getTransactionsToProcess(): Promise<TransactionModel[]> {
+  
+  getTransactionToProcess(): Promise<TransactionModel | null> {
 	return this.prisma.$transaction(async (tx) => {
-	  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.lockId})`;
+	  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.locksTable.cursorsTable})`;
 
 	  const procCursor = await tx.cursors
 		.findUnique({
@@ -62,19 +62,16 @@ export class TransactionProcessorService {
 		  throw err;
 		});
 
-	  const transactions: TransactionModel[] = await tx.transaction.findMany({
+	  const transaction = await tx.transaction.findFirst({
 		where: {
 		  id: { gt: procCursor.lastProcessedId },
 		  status: TransactionStatus.HELD,
 		},
-		take: this.batchSize,
-	  }).then(ts => ts.filter(t => t !== null));
+	  });
 
-	  if (transactions.length === 0) {
-		return [];
-	  }
+	  if (!transaction) return null;
 
-	  const lastProcessedId = transactions.map(t => t.id).sort((a, b) => b - a)[0];
+	  const lastProcessedId = transaction.id;
 
 	  await tx.cursors.update({
 		data: { lastProcessedId },
@@ -86,106 +83,66 @@ export class TransactionProcessorService {
 		  throw err;
 		});
 
-	  return transactions
+	  return transaction
 	});
   }
 
-  // step 2:
-  // for each transaction in one db transaction:
-  // if accountFrom is present calculate the balance for this account
-  // if witdrawal amount is > account balance - cancle the transaction
-  // else set status complete
-  // if transaction fails store failed transaction id in failed array
-  processTransactions(transactions: TransactionModel[]): Promise<boolean> {	
+  
+  processTransaction(transaction: TransactionModel): Promise<boolean> {	
 	return this.prisma.$transaction(async (tx) => {
-	  const failedTransactions: number[] = [];
-	  const completedTransactions: number[] = [];
+	  
+	  const accountFromId = transaction.accountFromId;
+	  const accountToId = transaction.accountToId;
 
-	  const accountFromIds = uniqueArray(transactions.map(t => t.accountFromId).filter(ac => ac !== null));
-	  const accountToIds = uniqueArray(transactions.map(t => t.accountToId).filter(ac => ac !== null));
-
-	  const accountsFromData =  accountFromIds.length !== 0 ?
-		await tx.account.findMany({
+	  if (accountFromId)
+		await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.locksTable.accountsTable}, ${accountFromId})`;
+ 
+	  const getAccount = async (accountId: number | null): Promise<Account | null> => {
+		if (!accountId) return null
+		return await tx.account.findUnique({
 		  where: {
-			id: { in: accountFromIds }
+			id: accountId
 		  },
 		  include: {
 			outgoing: true,
 			incoming: true,
 		  },
-		})
-		  .then(records => records.map(AccountMapper.toDto))
-		  .then(accs => accs.filter(acc => acc != null)) :
-	  [];
+		}).then(AccountMapper.toDto)
+	  }
+	  
+	  const accountFrom = await getAccount(accountFromId);
 
-	  const accountsToData = accountToIds.length !== 0 ?
-		await tx.account.findMany({
-		  where: {
-			id: { in: accountToIds }
-		  },
-		  include: {
-			outgoing: true,
-			incoming: true,
-		  },
-		})
-		  .then(records => records.map(AccountMapper.toDto))
-	  	  .then(accs => accs.filter(acc => acc != null)) :
-	  [];
+	  const accountTo = await getAccount(accountToId);
 
-	  const accountsFromById = new Map<number, Account>(accountsFromData.map(acc => [acc.id, acc]));
-	  const accountsToById = new Map<number, Account>(accountsToData.map(acc => [acc.id, acc]));
-
-	  for (const t of transactions) {
-		const accountFrom = t.accountFromId ? accountsFromById.get(t.accountFromId) : null;
-		const accountTo = t.accountToId ? accountsToById.get(t.accountToId) : null;
-
-		if (t.accountFromId) {
+	  const isTransactionValid = (): boolean => {
+		if (accountFromId) {
 		  if (!accountFrom) {
-			failedTransactions.push(t.id);
-			continue;
+			return false;
 		  }
-
-		  if (accountFrom.balance < t.amount) {
-			failedTransactions.push(t.id);
-			continue;
+		  if (accountFrom.balance < transaction.amount) {
+			return false;
 		  }
 		}
 
-		if (t.accountToId) {
-		  if (!accountTo) {
-			failedTransactions.push(t.id);
-			continue;
-		  }
+		if (accountToId && !accountTo) {
+		  return false;
 		}
 
-		if (accountTo && accountFrom) {
-		  // TODO: swap failure to currency conversion here
-		  if (accountTo.currency !== accountFrom!.currency) {
-			failedTransactions.push(t.id);
-			continue;
-		  }
+		if (accountFrom && accountTo && accountFrom.currency != accountTo.currency) {
+		  return false;
 		}
 
-		completedTransactions.push(t.id);
+		return true;
 	  }
 
-	  if (completedTransactions.length !== 0) {
-		await tx.transaction.updateMany({
-		  where: {
-			id: { in: completedTransactions },
-		  },
-		  data: { status: TransactionStatus.COMPLETED },
-		});
-	  }
-
-	  if (failedTransactions.length !== 0) {
-		await tx.transaction.updateMany({
-		  where: {
-			id: { in: failedTransactions },
-		  },
-		  data: { status: TransactionStatus.FAILED },
-		});
-	  }
+	  const transactionStatus = isTransactionValid() ? TransactionStatus.COMPLETED : TransactionStatus.FAILED;
+	  
+	  await tx.transaction.update({
+		where: {
+		  id: transaction.id,
+		},
+		data: { status: transactionStatus },
+	  });
 
 	  return true;
 	}).catch(err => {
@@ -194,22 +151,21 @@ export class TransactionProcessorService {
 	});
   }
 
-  // step 3:
-  // if failed array is not empty sort it and take the smallest id from it
-  // get the value of last_processed cursor
-  // if the value of last_processed is > than smallest id - update the value
   moveCursorBack(firstFailedId: number): Promise<Prisma.BatchPayload> {
-	return this.prisma.cursors.updateMany({
-	  data: { lastProcessedId: firstFailedId - 1 },
-	  where: {
-		name: this.cursorName,
-		lastProcessedId: { gt: firstFailedId },
-	  }
+	return this.prisma.$transaction(async (tx) => {
+	  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.locksTable.cursorsTable})`;
+	  
+	  return tx.cursors.updateMany({
+		data: { lastProcessedId: firstFailedId - 1 },
+		where: {
+		  name: this.cursorName,
+		  lastProcessedId: { gt: firstFailedId },
+		}
+	  })
 	}).catch(err => {
 	  // internal service
 	  this.logger.error(err);
 	  throw err;
 	});
   }
-
 }
