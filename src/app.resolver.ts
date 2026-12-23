@@ -1,58 +1,65 @@
 import { Inject } from '@nestjs/common';
-import { Query, Resolver, Args, ResolveField, Parent, Mutation, Int, Float } from '@nestjs/graphql';
+import {
+  Query,
+  Resolver,
+  Args,
+  ResolveField,
+  Parent,
+  Mutation,
+  Int,
+  Float,
+} from '@nestjs/graphql';
 import { AppService } from './app.service.js';
 import { User } from './models/user.model.js';
 import { Transaction } from './models/transaction.model.js';
 
 @Resolver(() => User)
 export class AppResolver {
-  constructor(
-	@Inject(AppService) private readonly service: AppService,
-  ) {}
+  constructor(@Inject(AppService) private readonly service: AppService) {}
 
   @Query(() => User)
   async user(@Args('name') name: string): Promise<User | null> {
-	const user = await this.service.findUserByName(name);
-	return user;
+    const user = await this.service.findUserByName(name);
+    return user;
   }
 
   @ResolveField()
   async accounts(@Parent() user: User) {
-	const { id } = user;
-	return await this.service.findAccountsByUserId(id);
+    const { id } = user;
+    return await this.service.findAccountsByUserId(id);
   }
 
   @ResolveField()
   async monthlyStats(@Parent() user: User) {
-	const { id } = user;
-	return await this.service.getStats(id);
+    const { id } = user;
+    return await this.service.getStats(id);
   }
 
   @Mutation(() => Transaction)
   async deposit(
-	@Args({name: 'accountId', type: () => Int}) accountId: number,
-	@Args({name: 'amount', type: () => Float}) amount: number,
+    @Args({ name: 'accountId', type: () => Int }) accountId: number,
+    @Args({ name: 'amount', type: () => Float }) amount: number,
   ) {
-	if (amount <= 0) throw new Error("amount <= 0");
-	return await this.service.deposit(accountId, amount);
+    if (amount <= 0) throw new Error('amount <= 0');
+    return await this.service.deposit(accountId, amount);
   }
 
   @Mutation(() => Transaction)
   async withdraw(
-	@Args({name: 'accountId', type: () => Int}) accountId: number,
-	@Args({name: 'amount', type: () => Float}) amount: number,
+    @Args({ name: 'accountId', type: () => Int }) accountId: number,
+    @Args({ name: 'amount', type: () => Float }) amount: number,
   ) {
-	if (amount <= 0) throw new Error("amount <= 0");
-	return await this.service.withdraw(accountId, amount);
+    if (amount <= 0) throw new Error('amount <= 0');
+    return await this.service.withdraw(accountId, amount);
   }
 
   @Mutation(() => Transaction)
   async send(
-	@Args({name: 'accountFromId', type: () => Int}) accountToId: number,
-	@Args({name: 'toAccountId', type: () => Int}) accountFromId: number,
-	@Args({name: 'amount', type: () => Float}) amount: number,
+    @Args({ name: 'accountFromId', type: () => Int }) accountToId: number,
+    @Args({ name: 'toAccountId', type: () => Int }) accountFromId: number,
+    @Args({ name: 'amount', type: () => Float }) amount: number,
   ) {
-	if (amount < 0) throw new Error("amount < 0");
-	return await this.service.transfer(accountFromId, accountToId, amount);
+    if (amount < 0) throw new Error('amount < 0');
+    return await this.service.transfer(accountFromId, accountToId, amount);
   }
 }
