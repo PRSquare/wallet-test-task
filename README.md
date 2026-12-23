@@ -20,6 +20,7 @@ make down   # stop and remove containers and volumes
 ## queries
 
 ### Alice
+``` json
 {
   "data": {
     "user": {
@@ -262,8 +263,9 @@ make down   # stop and remove containers and volumes
     }
   }
 }
-
+```
 ### Bob
+``` json
 {
   "data": {
     "user": {
@@ -416,8 +418,10 @@ make down   # stop and remove containers and volumes
     }
   }
 }
+```
 
 ### Charlie
+``` json
 {
   "data": {
     "user": {
@@ -501,3 +505,4 @@ make down   # stop and remove containers and volumes
     }
   }
 }
+```
