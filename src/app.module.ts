@@ -18,12 +18,6 @@ import { ScheduleModule } from '@nestjs/schedule';
 	  path: '/src/graphql',
 	  autoSchemaFile: './src/generated/graphql/schema.graphql',
 	  sortSchema: true,
-	  formatError: () => ({
-		message: 'Internal server error',
-		extensions: {
-		  code: 'INTERNAL_SERVER_ERROR',
-		}
-	  })
     }),
     PrismaModule,
 	ScheduleModule.forRoot(),

@@ -1,4 +1,4 @@
 #!/bin/sh
 
 npx prisma migrate dev
-npm run start:prod
+npm run start:dev
