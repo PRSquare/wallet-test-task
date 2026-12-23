@@ -1,5 +1,5 @@
 import { Inject } from '@nestjs/common';
-import { Query, Resolver, Args, ResolveField, Parent, Mutation, Int, Float} from '@nestjs/graphql';
+import { Query, Resolver, Args, ResolveField, Parent, Mutation, Int, Float } from '@nestjs/graphql';
 import { AppService } from './app.service.js';
 import { User } from './models/user.model.js';
 import { Transaction } from './models/transaction.model.js';
