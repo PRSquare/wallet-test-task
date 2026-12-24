@@ -1,4 +1,4 @@
-import { Inject } from '@nestjs/common';
+import { Inject, Logger, InternalServerErrorException, BadRequestException } from '@nestjs/common';
 import {
   Query,
   Resolver,
@@ -15,24 +15,39 @@ import { Transaction } from '../models/transaction.model.js';
 
 @Resolver(() => User)
 export class AppResolver {
+  private readonly logger = new Logger(AppResolver.name)
   constructor(@Inject(AppService) private readonly service: AppService) {}
 
   @Query(() => User)
   async user(@Args('name') name: string): Promise<User | null> {
-    const user = await this.service.findUserByName(name);
-    return user;
+	try {
+      return await this.service.findUserByName(name);
+	} catch (err) {
+	  this.logger.error(err);
+	  throw new InternalServerErrorException
+	}
   }
 
   @ResolveField()
   async accounts(@Parent() user: User) {
     const { id } = user;
-    return await this.service.findAccountsByUserId(id);
+	try {
+      return await this.service.findAccountsByUserId(id);
+	} catch (err) {
+	  this.logger.error(err);
+	  throw new InternalServerErrorException
+	}
   }
 
   @ResolveField()
   async monthlyStats(@Parent() user: User) {
     const { id } = user;
-    return await this.service.getStats(id);
+	try {
+	  return await this.service.getStats(id);
+	} catch (err) {
+	  this.logger.error(err);
+	  throw new InternalServerErrorException
+	}
   }
 
   @Mutation(() => Transaction)
@@ -40,8 +55,13 @@ export class AppResolver {
     @Args({ name: 'accountId', type: () => Int }) accountId: number,
     @Args({ name: 'amount', type: () => Float }) amount: number,
   ) {
-    if (amount <= 0) throw new Error('amount <= 0');
-    return await this.service.deposit(accountId, amount);
+    if (amount <= 0) throw new BadRequestException("amount should be > 0");
+	try {
+      return await this.service.deposit(accountId, amount);
+	} catch (err) {
+	  this.logger.error(err);
+	  throw new InternalServerErrorException
+	}
   }
 
   @Mutation(() => Transaction)
@@ -49,17 +69,27 @@ export class AppResolver {
     @Args({ name: 'accountId', type: () => Int }) accountId: number,
     @Args({ name: 'amount', type: () => Float }) amount: number,
   ) {
-    if (amount <= 0) throw new Error('amount <= 0');
-    return await this.service.withdraw(accountId, amount);
+	if (amount <= 0) throw new BadRequestException("amount should be > 0");
+	try {
+      return await this.service.withdraw(accountId, amount);
+	} catch (err) {
+	  this.logger.error(err);
+	  throw new InternalServerErrorException
+	}
   }
 
   @Mutation(() => Transaction)
   async send(
-    @Args({ name: 'accountFromId', type: () => Int }) accountToId: number,
-    @Args({ name: 'toAccountId', type: () => Int }) accountFromId: number,
+    @Args({ name: 'accountFromId', type: () => Int }) accountFromId: number,
+    @Args({ name: 'accountToId', type: () => Int }) accountToId: number,
     @Args({ name: 'amount', type: () => Float }) amount: number,
   ) {
-    if (amount < 0) throw new Error('amount < 0');
-    return await this.service.transfer(accountFromId, accountToId, amount);
+	if (amount <= 0) throw new BadRequestException("amount should be > 0");
+	try { 
+      return await this.service.transfer(accountFromId, accountToId, amount);
+	} catch (err) {
+	  this.logger.error(err);
+	  throw new InternalServerErrorException
+	}
   }
 }

@@ -1,4 +1,4 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable, Inject, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { User } from '../models/user.model.js';
 import { Account } from '../models/account.model.js';
@@ -30,6 +30,7 @@ type AppServiceConfig = {
 
 @Injectable()
 export class AppService {
+  private readonly logger = new Logger(AppService.name);
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(CurrencyConversionService)
@@ -172,25 +173,23 @@ export class AppService {
       ): MonthlyStat => {
         const monthlyStats = accountStats.get(key);
         if (!monthlyStats) return totalStats;
-        const data = {
-          month: totalStats.month,
-          income:
-            totalStats.income +
-            this.currencyConversionService.convert(
-              monthlyStats.currency,
-              this.config.statsCurrency,
-              monthlyStats.income,
-            ),
-          expense:
-            totalStats.expense +
-            this.currencyConversionService.convert(
-              monthlyStats.currency,
-              this.config.statsCurrency,
-              monthlyStats.expense,
-            ),
-          count: totalStats.count + monthlyStats.count,
+		const monthIncome = this.currencyConversionService.convert(
+		  monthlyStats.currency,
+		  this.config.statsCurrency,
+		  monthlyStats.income,
+        );
+		const monthExpense = this.currencyConversionService.convert(
+		  monthlyStats.currency,
+		  this.config.statsCurrency,
+		  monthlyStats.expense,
+        )
+		
+        return {
+		  month: totalStats.month,
+		  income: totalStats.income + monthIncome,
+		  expense: totalStats.expense + + monthExpense,
+		  count: totalStats.count + monthlyStats.count,
         };
-        return data;
       };
     };
     // for each account get the map string(date): DataByMonth - stats for month
@@ -204,7 +203,7 @@ export class AppService {
       ),
     );
 
-    return allMonthsKeys
+    const result =  allMonthsKeys
       .map((month) => {
         const summMonthlyStats = prepareSummMonthlyStats(month);
         // accumulate stats across accounts for each month
@@ -212,8 +211,10 @@ export class AppService {
           summMonthlyStats,
           new MonthlyStat(month),
         );
-      })
-      .filter((stats) => stats.count !== 0); // remove months without transactions
+      }).filter((stats) => stats.count !== 0); // remove months without transactions
+	  return result;
+	
+	  return result;
   }
 
   async deposit(

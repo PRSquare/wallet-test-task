@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
+export class NoConversionRateError extends Error {
+  constructor(currency: string) {
+	super(`no currency rate for ${currency}`);
+  }
+}
+
 @Injectable()
 export class CurrencyConversionService {
   private fromUsdRates = new Map([
@@ -20,10 +26,10 @@ export class CurrencyConversionService {
     if (toCurSym == fromCurSym) return amount;
 
     if (!this.fromUsdRates.has(fromCurSym)) {
-      throw new Error(`no currency rate for conversion from ${fromCurSym}`);
+      throw new NoConversionRateError(fromCurSym);
     }
     if (!this.toUsdRates.has(toCurSym)) {
-      throw new Error(`no currency rate for conversion to ${toCurSym}`);
+	  throw new NoConversionRateError(toCurSym);
     }
 
     // checked above
