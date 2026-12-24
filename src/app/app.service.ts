@@ -14,6 +14,18 @@ import { uniqueArray } from '../utils/unique_array.js';
 import type { AccountWithTransactions } from '../mappers/account.mapper.js';
 import type { Transaction as TransactionModel } from '../generated/prisma/client.ts';
 
+export class InvalidDateRangeError extends Error {
+  constructor(dateFrom: Date, dateTo: Date) {
+	super(`invalid date range (from ${dateFrom.toString()} to ${dateTo.toString()})`);
+  }
+}
+
+export class InvalidAmountError extends Error {
+  constructor() {
+	super(`amount is negative or 0`);
+  }
+}
+
 type DataByMonth = {
   month: Date;
   income: number;
@@ -63,7 +75,7 @@ export class AppService {
     dateTo: Date | null = null,
   ): Promise<MonthlyStat[]> {
     if (dateTo != null && dateFrom && dateTo < dateFrom) {
-      throw new Error('dateTo < dateFrom');
+      throw new InvalidDateRangeError(dateFrom, dateTo);
     }
 
     const inScopeCodition = (() => {
@@ -222,7 +234,7 @@ export class AppService {
     amount: number,
   ): Promise<Transaction | null> {
     if (amount <= 0) {
-      throw new Error('amonut <= 0');
+      throw new InvalidAmountError();
     }
 
     const existing = await this.prisma.account.findUnique({
@@ -257,7 +269,7 @@ export class AppService {
     amount: number,
   ): Promise<Transaction | null> {
     if (amount <= 0) {
-      throw new Error('amonut <= 0');
+      throw new InvalidAmountError();
     }
 
     const existing = await this.prisma.account.findFirst({
@@ -293,7 +305,7 @@ export class AppService {
     amount: number,
   ): Promise<Transaction | null> {
     if (amount <= 0) {
-      throw new Error('amonut <= 0');
+      throw new InvalidAmountError();
     }
 
     const accountTo = await this.prisma.account.findFirst({

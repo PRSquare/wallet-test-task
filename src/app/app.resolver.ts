@@ -9,7 +9,7 @@ import {
   Int,
   Float,
 } from '@nestjs/graphql';
-import { AppService } from './app.service.js';
+import { AppService, InvalidDateRangeError, InvalidAmountError } from './app.service.js';
 import { User } from '../models/user.model.js';
 import { Transaction } from '../models/transaction.model.js';
 
@@ -45,6 +45,12 @@ export class AppResolver {
 	try {
 	  return await this.service.getStats(id);
 	} catch (err) {
+	  if (err instanceof Error) {
+		if (err instanceof InvalidDateRangeError) {
+		  throw new BadRequestException(err.message);
+		}
+	  }
+	  
 	  this.logger.error(err);
 	  throw new InternalServerErrorException
 	}
@@ -55,10 +61,15 @@ export class AppResolver {
     @Args({ name: 'accountId', type: () => Int }) accountId: number,
     @Args({ name: 'amount', type: () => Float }) amount: number,
   ) {
-    if (amount <= 0) throw new BadRequestException("amount should be > 0");
 	try {
       return await this.service.deposit(accountId, amount);
 	} catch (err) {
+	  if (err instanceof Error) {
+		if (err instanceof InvalidAmountError) {
+		  throw new BadRequestException(err.message);
+		}
+	  }
+	  
 	  this.logger.error(err);
 	  throw new InternalServerErrorException
 	}
@@ -69,10 +80,15 @@ export class AppResolver {
     @Args({ name: 'accountId', type: () => Int }) accountId: number,
     @Args({ name: 'amount', type: () => Float }) amount: number,
   ) {
-	if (amount <= 0) throw new BadRequestException("amount should be > 0");
 	try {
       return await this.service.withdraw(accountId, amount);
 	} catch (err) {
+	  if (err instanceof Error) {
+		if (err instanceof InvalidAmountError) {
+		  throw new BadRequestException(err.message);
+		}
+	  }
+	  
 	  this.logger.error(err);
 	  throw new InternalServerErrorException
 	}
@@ -84,10 +100,15 @@ export class AppResolver {
     @Args({ name: 'accountToId', type: () => Int }) accountToId: number,
     @Args({ name: 'amount', type: () => Float }) amount: number,
   ) {
-	if (amount <= 0) throw new BadRequestException("amount should be > 0");
 	try { 
       return await this.service.transfer(accountFromId, accountToId, amount);
 	} catch (err) {
+	  if (err instanceof Error) {
+		if (err instanceof InvalidAmountError) {
+		  throw new BadRequestException(err.message);
+		}
+	  }
+	  
 	  this.logger.error(err);
 	  throw new InternalServerErrorException
 	}
