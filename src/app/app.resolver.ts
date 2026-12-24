@@ -10,8 +10,8 @@ import {
   Float,
 } from '@nestjs/graphql';
 import { AppService } from './app.service.js';
-import { User } from './models/user.model.js';
-import { Transaction } from './models/transaction.model.js';
+import { User } from '../models/user.model.js';
+import { Transaction } from '../models/transaction.model.js';
 
 @Resolver(() => User)
 export class AppResolver {

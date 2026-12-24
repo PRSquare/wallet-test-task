@@ -1,13 +1,12 @@
 import { Test } from '@nestjs/testing';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { PrismaService } from './prisma/prisma.service.js';
-import { CurrencyConversionService } from './currency_conversion.service.js';
-import { TransactionStatus } from './generated/prisma/enums.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { TransactionStatus } from '../generated/prisma/enums.js';
 import { TransactionProcessorService } from './transaction_processor.service.js';
-import { Prisma } from './generated/prisma/client.js';
-import { uniqueArray } from './utils/unique_array.js';
-import type { Transaction as TransactionModel } from './generated/prisma/client.js';
-import type { AccountWithTransactions } from './mappers/account.mapper.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { uniqueArray } from '../utils/unique_array.js';
+import type { Transaction as TransactionModel } from '../generated/prisma/client.js';
+import type { AccountWithTransactions } from '../mappers/account.mapper.js';
 import type { TransactionWithParent } from './transaction_processor.service.ts';
 
 function prepareGetId(start = 1) {

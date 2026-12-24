@@ -1,18 +1,18 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { PrismaService } from './prisma/prisma.service.js';
-import { User } from './models/user.model.js';
-import { Account } from './models/account.model.js';
-import { Transaction } from './models/transaction.model.js';
-import { MonthlyStat } from './models/monthly_stats.model.js';
-import { UserMapper } from './mappers/user.mapper.js';
-import { AccountMapper } from './mappers/account.mapper.js';
-import { TransactionMapper } from './mappers/transaction.mapper.js';
-import { TransactionStatus } from './generated/prisma/enums.js';
-import { firstDayOfMonth } from './utils/date_functions.js';
-import { CurrencyConversionService } from './currency_conversion.service.js';
-import { uniqueArray } from './utils/unique_array.js';
-import type { AccountWithTransactions } from './mappers/account.mapper.js';
-import type { Transaction as TransactionModel } from './generated/prisma/client.ts';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { User } from '../models/user.model.js';
+import { Account } from '../models/account.model.js';
+import { Transaction } from '../models/transaction.model.js';
+import { MonthlyStat } from '../models/monthly_stats.model.js';
+import { UserMapper } from '../mappers/user.mapper.js';
+import { AccountMapper } from '../mappers/account.mapper.js';
+import { TransactionMapper } from '../mappers/transaction.mapper.js';
+import { TransactionStatus } from '../generated/prisma/enums.js';
+import { firstDayOfMonth } from '../utils/date_functions.js';
+import { CurrencyConversionService } from '../currency_conversion/currency_conversion.service.js';
+import { uniqueArray } from '../utils/unique_array.js';
+import type { AccountWithTransactions } from '../mappers/account.mapper.js';
+import type { Transaction as TransactionModel } from '../generated/prisma/client.ts';
 
 type DataByMonth = {
   month: Date;

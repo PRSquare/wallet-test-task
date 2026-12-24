@@ -1,10 +1,10 @@
 import { Test } from '@nestjs/testing';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { PrismaService } from './prisma/prisma.service.js';
-import { CurrencyConversionService } from './currency_conversion.service.js';
-import { TransactionStatus } from './generated/prisma/enums.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { CurrencyConversionService } from '../currency_conversion/currency_conversion.service.js';
+import { TransactionStatus } from '../generated/prisma/enums.js';
 import { AppService } from './app.service.js';
-import { Prisma } from './generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 
 function prepareGetId(start = 1) {
   let lastId = start;

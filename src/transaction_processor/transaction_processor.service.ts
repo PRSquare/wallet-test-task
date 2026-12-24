@@ -1,10 +1,10 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { PrismaService } from './prisma/prisma.service.js';
-import { Prisma } from './generated/prisma/client.js';
-import { TransactionStatus } from './generated/prisma/enums.js';
-import { AccountMapper } from './mappers/account.mapper.js';
-import { Account } from './models/account.model.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { TransactionStatus } from '../generated/prisma/enums.js';
+import { AccountMapper } from '../mappers/account.mapper.js';
+import { Account } from '../models/account.model.js';
 
 export type TransactionWithParent = Prisma.TransactionGetPayload<{
   include: { parent: true };

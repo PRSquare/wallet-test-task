@@ -4,10 +4,9 @@ import { Module } from '@nestjs/common';
 import { GraphQLModule } from '@nestjs/graphql';
 import { AppResolver } from './app.resolver.js';
 import { AppService } from './app.service.js';
-import { PrismaModule } from './prisma/prisma.module.js';
-import { TransactionProcessorService } from './transaction_processor.service.js';
-import { CurrencyConversionService } from './currency_conversion.service.js';
-import { ScheduleModule } from '@nestjs/schedule';
+import { PrismaModule } from '../prisma/prisma.module.js';
+import { CurrencyConversionModule } from '../currency_conversion/currency_conversion.module.js';
+import { TransactionProcessorModule } from '../transaction_processor/transaction_processor.module.js';
 
 @Module({
   imports: [
@@ -20,13 +19,12 @@ import { ScheduleModule } from '@nestjs/schedule';
       sortSchema: true,
     }),
     PrismaModule,
-    ScheduleModule.forRoot(),
+	CurrencyConversionModule,
+	TransactionProcessorModule,
   ],
   providers: [
     AppResolver,
     AppService,
-    TransactionProcessorService,
-    CurrencyConversionService,
   ],
 })
 export class AppModule {}
