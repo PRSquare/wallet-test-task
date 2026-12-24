@@ -3,7 +3,7 @@ import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { Module } from '@nestjs/common';
 import { GraphQLModule } from '@nestjs/graphql';
 import { AppResolver } from './app.resolver.js';
-import { AppService } from './app.service.js';
+import { AppService, AppServiceConfigName } from './app.service.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { CurrencyConversionModule } from '../currency_conversion/currency_conversion.module.js';
 import { TransactionProcessorModule } from '../transaction_processor/transaction_processor.module.js';
@@ -20,9 +20,19 @@ import { TransactionProcessorModule } from '../transaction_processor/transaction
     }),
     PrismaModule,
 	CurrencyConversionModule,
-	TransactionProcessorModule,
+	TransactionProcessorModule.forRoot({
+	  cursorName: 'last_processed_transaction',
+	  cursorsTableLock: 1,
+	  accountsTableLock: 2,
+	}),
   ],
   providers: [
+	{
+	  provide: AppServiceConfigName,
+	  useValue: {
+		statsCurrency: 'USD',
+	  }
+	},
     AppResolver,
     AppService,
   ],

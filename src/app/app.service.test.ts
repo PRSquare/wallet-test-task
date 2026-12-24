@@ -3,7 +3,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CurrencyConversionService } from '../currency_conversion/currency_conversion.service.js';
 import { TransactionStatus } from '../generated/prisma/enums.js';
-import { AppService } from './app.service.js';
+import { AppService, AppServiceConfigName } from './app.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 
 function prepareGetId(start = 1) {
@@ -32,6 +32,7 @@ describe('AppService', () => {
         AppService,
         { provide: PrismaService, useValue: prismaMock },
         CurrencyConversionService,
+		{ provide: AppServiceConfigName,  useValue: { statsCurrency: 'USD' } },
       ],
     }).compile();
 

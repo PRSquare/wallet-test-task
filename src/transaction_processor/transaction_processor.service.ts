@@ -10,18 +10,23 @@ export type TransactionWithParent = Prisma.TransactionGetPayload<{
   include: { parent: true };
 }>;
 
+export const TransactionProcessorServiceConfigName = Symbol("TransactionProcessorServiceConfig");
+
+export type TransactionProcessorServiceConfig = {
+  cursorName: string,
+  cursorsTableLock: number,
+  accountsTableLock: number,
+}
+
 @Injectable()
 export class TransactionProcessorService {
-  private readonly cursorName = 'last_processed_transaction';
-  private readonly batchSize = 10;
   private readonly logger = new Logger(TransactionProcessorService.name);
 
-  private readonly locksTable = {
-    cursorsTable: 1,
-    accountsTable: 2,
-  };
-
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+	@Inject(PrismaService) private readonly prisma: PrismaService,
+	@Inject(TransactionProcessorServiceConfigName)
+	private readonly config: TransactionProcessorServiceConfig,
+  ) {}
 
   @Cron(CronExpression['EVERY_SECOND'])
   async transactionsWorker() {
@@ -46,16 +51,16 @@ export class TransactionProcessorService {
 
   getTransactionToProcess(): Promise<TransactionWithParent | null> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.locksTable.cursorsTable})`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.config.cursorsTableLock})`;
 
       const procCursor = await tx.cursors
         .findUnique({
-          where: { name: this.cursorName },
+          where: { name: this.config.cursorName },
         })
         .then((cursor) => {
           if (!cursor) {
             return tx.cursors.create({
-              data: { name: this.cursorName, lastProcessedId: 0 },
+              data: { name: this.config.cursorName, lastProcessedId: 0 },
             });
           }
           return cursor;
@@ -89,7 +94,7 @@ export class TransactionProcessorService {
       await tx.cursors
         .update({
           data: { lastProcessedId },
-          where: { name: this.cursorName },
+          where: { name: this.config.cursorName },
         })
         .catch((err) => {
           // internal service error?
@@ -130,7 +135,7 @@ export class TransactionProcessorService {
           }
 
           if (accountFromId)
-            await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.locksTable.accountsTable}, ${accountFromId})`;
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.config.accountsTableLock}, ${accountFromId})`;
 
           const accountFrom = await getAccount(accountFromId);
           const accountTo = await getAccount(accountToId);
@@ -181,12 +186,12 @@ export class TransactionProcessorService {
   moveCursorBack(firstFailedId: number): Promise<Prisma.BatchPayload> {
     return this.prisma
       .$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.locksTable.cursorsTable})`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${this.config.cursorsTableLock})`;
 
         return tx.cursors.updateMany({
           data: { lastProcessedId: firstFailedId - 1 },
           where: {
-            name: this.cursorName,
+            name: this.config.cursorName,
             lastProcessedId: { gt: firstFailedId },
           },
         });

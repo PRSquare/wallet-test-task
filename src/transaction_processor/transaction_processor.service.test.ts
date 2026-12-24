@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { TransactionStatus } from '../generated/prisma/enums.js';
-import { TransactionProcessorService } from './transaction_processor.service.js';
+import { TransactionProcessorService, TransactionProcessorServiceConfigName } from './transaction_processor.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { uniqueArray } from '../utils/unique_array.js';
 import type { Transaction as TransactionModel } from '../generated/prisma/client.js';
@@ -55,6 +55,11 @@ describe('TransactionProcessorService', () => {
       providers: [
         TransactionProcessorService,
         { provide: PrismaService, useValue: prismaMock },
+		{ provide: TransactionProcessorServiceConfigName, useValue: {
+		  cursorName: 'last_processed_transaction',
+		  cursorsTableLock: 1,
+		  accountsTableLock: 2,
+		}},
       ],
     }).compile();
 
@@ -185,21 +190,21 @@ describe('TransactionProcessorService', () => {
 
     it('should return the transaction after the lastProcessedId', async () => {
       const result =
-        await transactionProcessorService.getTransactionToProcess();
+			await transactionProcessorService.getTransactionToProcess();
 
       expect(result?.id).toBeGreaterThan(lastProcessedId);
     });
 
     it('should not return the transactions in status other than HELD', async () => {
       const result =
-        await transactionProcessorService.getTransactionToProcess();
+			await transactionProcessorService.getTransactionToProcess();
       expect(result?.status).toEqual(TransactionStatus.HELD);
     });
 
     it('should return null if transaction was not found', async () => {
       txMock.transaction.findFirst.mockResolvedValue(null);
       const result =
-        await transactionProcessorService.getTransactionToProcess();
+			await transactionProcessorService.getTransactionToProcess();
       expect(result).toBe(null);
     });
 
@@ -428,7 +433,7 @@ describe('TransactionProcessorService', () => {
 
     it('should return true when no exceptions occured', async () => {
       const result =
-        await transactionProcessorService.processTransaction(transaction);
+			await transactionProcessorService.processTransaction(transaction);
       expect(result).toBe(true);
     });
 
@@ -437,7 +442,7 @@ describe('TransactionProcessorService', () => {
         throw new Error('test error');
       });
       const result =
-        await transactionProcessorService.processTransaction(transaction);
+			await transactionProcessorService.processTransaction(transaction);
       await expect(result).toBe(false);
     });
 

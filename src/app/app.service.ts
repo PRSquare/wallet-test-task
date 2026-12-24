@@ -22,14 +22,20 @@ type DataByMonth = {
   currency: string;
 };
 
+export const AppServiceConfigName = Symbol('AppServiceConfig');
+
+type AppServiceConfig = {
+  statsCurrency: string,
+}
+
 @Injectable()
 export class AppService {
-  private readonly statsCurrency = 'USD';
-
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(CurrencyConversionService)
     private readonly currencyConversionService: CurrencyConversionService,
+	@Inject(AppServiceConfigName)
+	private readonly config: AppServiceConfig,
   ) {}
 
   findUserByName(name: string): Promise<User | null> {
@@ -172,14 +178,14 @@ export class AppService {
             totalStats.income +
             this.currencyConversionService.convert(
               monthlyStats.currency,
-              this.statsCurrency,
+              this.config.statsCurrency,
               monthlyStats.income,
             ),
           expense:
             totalStats.expense +
             this.currencyConversionService.convert(
               monthlyStats.currency,
-              this.statsCurrency,
+              this.config.statsCurrency,
               monthlyStats.expense,
             ),
           count: totalStats.count + monthlyStats.count,
