@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 export class NoConversionRateError extends Error {
   constructor(currency: string) {
-	super(`no currency rate for ${currency}`);
+    super(`no currency rate for ${currency}`);
   }
 }
 
@@ -29,7 +29,7 @@ export class CurrencyConversionService {
       throw new NoConversionRateError(fromCurSym);
     }
     if (!this.toUsdRates.has(toCurSym)) {
-	  throw new NoConversionRateError(toCurSym);
+      throw new NoConversionRateError(toCurSym);
     }
 
     // checked above

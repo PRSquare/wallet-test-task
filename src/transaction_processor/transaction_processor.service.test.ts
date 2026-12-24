@@ -1,19 +1,23 @@
+/* eslint
+   @typescript-eslint/require-await: "off",
+   @typescript-eslint/no-explicit-any: "off",
+   @typescript-eslint/no-unsafe-assignment: "off",
+   @typescript-eslint/no-unsafe-member-access: "off",
+   @typescript-eslint/no-unsafe-return: "off",
+   @typescript-eslint/no-unsafe-call: "off",
+   @typescript-eslint/no-unsafe-argument: "off",
+*/
 import { Test } from '@nestjs/testing';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { TransactionStatus } from '../generated/prisma/enums.js';
-import { TransactionProcessorService, TransactionProcessorServiceConfigName } from './transaction_processor.service.js';
-import { Prisma } from '../generated/prisma/client.js';
-import { uniqueArray } from '../utils/unique_array.js';
+import {
+  TransactionProcessorService,
+  TransactionProcessorServiceConfigName,
+} from './transaction_processor.service.js';
 import type { Transaction as TransactionModel } from '../generated/prisma/client.js';
 import type { AccountWithTransactions } from '../mappers/account.mapper.js';
 import type { TransactionWithParent } from './transaction_processor.service.ts';
-
-function prepareGetId(start = 1) {
-  let lastId = start;
-
-  return () => lastId++;
-}
 
 describe('TransactionProcessorService', () => {
   let transactionProcessorService: TransactionProcessorService;
@@ -55,11 +59,14 @@ describe('TransactionProcessorService', () => {
       providers: [
         TransactionProcessorService,
         { provide: PrismaService, useValue: prismaMock },
-		{ provide: TransactionProcessorServiceConfigName, useValue: {
-		  cursorName: 'last_processed_transaction',
-		  cursorsTableLock: 1,
-		  accountsTableLock: 2,
-		}},
+        {
+          provide: TransactionProcessorServiceConfigName,
+          useValue: {
+            cursorName: 'last_processed_transaction',
+            cursorsTableLock: 1,
+            accountsTableLock: 2,
+          },
+        },
       ],
     }).compile();
 
@@ -73,7 +80,6 @@ describe('TransactionProcessorService', () => {
   describe('getTransactionToProcess', () => {
     const lastProcessedId = 1;
     const expectedLastProcessedId = 2;
-    const expectedNumberOfTransactions = 3;
 
     const transactions: TransactionWithParent[] = [
       {
@@ -95,16 +101,6 @@ describe('TransactionProcessorService', () => {
         createdAt: new Date('2026-11-01'),
         parentId: null,
         parent: null,
-      },
-    ];
-
-    const accounts: AccountWithTransactions[] = [
-      {
-        id: 1,
-        userId: 1,
-        currency: 'USD',
-        incoming: [],
-        outgoing: [],
       },
     ];
 
@@ -190,21 +186,21 @@ describe('TransactionProcessorService', () => {
 
     it('should return the transaction after the lastProcessedId', async () => {
       const result =
-			await transactionProcessorService.getTransactionToProcess();
+        await transactionProcessorService.getTransactionToProcess();
 
       expect(result?.id).toBeGreaterThan(lastProcessedId);
     });
 
     it('should not return the transactions in status other than HELD', async () => {
       const result =
-			await transactionProcessorService.getTransactionToProcess();
+        await transactionProcessorService.getTransactionToProcess();
       expect(result?.status).toEqual(TransactionStatus.HELD);
     });
 
     it('should return null if transaction was not found', async () => {
       txMock.transaction.findFirst.mockResolvedValue(null);
       const result =
-			await transactionProcessorService.getTransactionToProcess();
+        await transactionProcessorService.getTransactionToProcess();
       expect(result).toBe(null);
     });
 
@@ -433,7 +429,7 @@ describe('TransactionProcessorService', () => {
 
     it('should return true when no exceptions occured', async () => {
       const result =
-			await transactionProcessorService.processTransaction(transaction);
+        await transactionProcessorService.processTransaction(transaction);
       expect(result).toBe(true);
     });
 
@@ -442,8 +438,8 @@ describe('TransactionProcessorService', () => {
         throw new Error('test error');
       });
       const result =
-			await transactionProcessorService.processTransaction(transaction);
-      await expect(result).toBe(false);
+        await transactionProcessorService.processTransaction(transaction);
+      expect(result).toBe(false);
     });
 
     it('should set status to FAILED for the child transaction if parent transaction has atatus FAILED', async () => {

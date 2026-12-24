@@ -1,3 +1,9 @@
+/* eslint
+   @typescript-eslint/require-await: "off",
+   @typescript-eslint/no-explicit-any: "off",
+   @typescript-eslint/no-unsafe-assignment: "off",
+   @typescript-eslint/no-unsafe-member-access: "off",
+*/
 import { Test } from '@nestjs/testing';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -32,7 +38,7 @@ describe('AppService', () => {
         AppService,
         { provide: PrismaService, useValue: prismaMock },
         CurrencyConversionService,
-		{ provide: AppServiceConfigName,  useValue: { statsCurrency: 'USD' } },
+        { provide: AppServiceConfigName, useValue: { statsCurrency: 'USD' } },
       ],
     }).compile();
 
@@ -524,7 +530,7 @@ describe('AppService', () => {
         async (args: Prisma.AccountFindManyArgs) => {
           const userId = args.where?.userId;
           if (!userId) return [];
-          return accounts.filter((acc) => acc.userId! == userId);
+          return accounts.filter((acc) => acc.userId == userId);
         },
       );
     });

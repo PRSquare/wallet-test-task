@@ -19,20 +19,20 @@ import { TransactionProcessorModule } from '../transaction_processor/transaction
       sortSchema: true,
     }),
     PrismaModule,
-	CurrencyConversionModule,
-	TransactionProcessorModule.forRoot({
-	  cursorName: 'last_processed_transaction',
-	  cursorsTableLock: 1,
-	  accountsTableLock: 2,
-	}),
+    CurrencyConversionModule,
+    TransactionProcessorModule.forRoot({
+      cursorName: 'last_processed_transaction',
+      cursorsTableLock: 1,
+      accountsTableLock: 2,
+    }),
   ],
   providers: [
-	{
-	  provide: AppServiceConfigName,
-	  useValue: {
-		statsCurrency: 'USD',
-	  }
-	},
+    {
+      provide: AppServiceConfigName,
+      useValue: {
+        statsCurrency: 'USD',
+      },
+    },
     AppResolver,
     AppService,
   ],

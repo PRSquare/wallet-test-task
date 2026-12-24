@@ -16,13 +16,15 @@ import type { Transaction as TransactionModel } from '../generated/prisma/client
 
 export class InvalidDateRangeError extends Error {
   constructor(dateFrom: Date, dateTo: Date) {
-	super(`invalid date range (from ${dateFrom.toString()} to ${dateTo.toString()})`);
+    super(
+      `invalid date range (from ${dateFrom.toString()} to ${dateTo.toString()})`,
+    );
   }
 }
 
 export class InvalidAmountError extends Error {
   constructor() {
-	super(`amount is negative or 0`);
+    super(`amount is negative or 0`);
   }
 }
 
@@ -37,8 +39,8 @@ type DataByMonth = {
 export const AppServiceConfigName = Symbol('AppServiceConfig');
 
 type AppServiceConfig = {
-  statsCurrency: string,
-}
+  statsCurrency: string;
+};
 
 @Injectable()
 export class AppService {
@@ -47,8 +49,8 @@ export class AppService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(CurrencyConversionService)
     private readonly currencyConversionService: CurrencyConversionService,
-	@Inject(AppServiceConfigName)
-	private readonly config: AppServiceConfig,
+    @Inject(AppServiceConfigName)
+    private readonly config: AppServiceConfig,
   ) {}
 
   findUserByName(name: string): Promise<User | null> {
@@ -185,22 +187,22 @@ export class AppService {
       ): MonthlyStat => {
         const monthlyStats = accountStats.get(key);
         if (!monthlyStats) return totalStats;
-		const monthIncome = this.currencyConversionService.convert(
-		  monthlyStats.currency,
-		  this.config.statsCurrency,
-		  monthlyStats.income,
+        const monthIncome = this.currencyConversionService.convert(
+          monthlyStats.currency,
+          this.config.statsCurrency,
+          monthlyStats.income,
         );
-		const monthExpense = this.currencyConversionService.convert(
-		  monthlyStats.currency,
-		  this.config.statsCurrency,
-		  monthlyStats.expense,
-        )
-		
+        const monthExpense = this.currencyConversionService.convert(
+          monthlyStats.currency,
+          this.config.statsCurrency,
+          monthlyStats.expense,
+        );
+
         return {
-		  month: totalStats.month,
-		  income: totalStats.income + monthIncome,
-		  expense: totalStats.expense + + monthExpense,
-		  count: totalStats.count + monthlyStats.count,
+          month: totalStats.month,
+          income: totalStats.income + monthIncome,
+          expense: totalStats.expense + +monthExpense,
+          count: totalStats.count + monthlyStats.count,
         };
       };
     };
@@ -215,7 +217,7 @@ export class AppService {
       ),
     );
 
-    const result =  allMonthsKeys
+    const result = allMonthsKeys
       .map((month) => {
         const summMonthlyStats = prepareSummMonthlyStats(month);
         // accumulate stats across accounts for each month
@@ -223,10 +225,11 @@ export class AppService {
           summMonthlyStats,
           new MonthlyStat(month),
         );
-      }).filter((stats) => stats.count !== 0); // remove months without transactions
-	  return result;
-	
-	  return result;
+      })
+      .filter((stats) => stats.count !== 0); // remove months without transactions
+    return result;
+
+    return result;
   }
 
   async deposit(

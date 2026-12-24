@@ -10,22 +10,24 @@ export type TransactionWithParent = Prisma.TransactionGetPayload<{
   include: { parent: true };
 }>;
 
-export const TransactionProcessorServiceConfigName = Symbol("TransactionProcessorServiceConfig");
+export const TransactionProcessorServiceConfigName = Symbol(
+  'TransactionProcessorServiceConfig',
+);
 
 export type TransactionProcessorServiceConfig = {
-  cursorName: string,
-  cursorsTableLock: number,
-  accountsTableLock: number,
-}
+  cursorName: string;
+  cursorsTableLock: number;
+  accountsTableLock: number;
+};
 
 @Injectable()
 export class TransactionProcessorService {
   private readonly logger = new Logger(TransactionProcessorService.name);
 
   constructor(
-	@Inject(PrismaService) private readonly prisma: PrismaService,
-	@Inject(TransactionProcessorServiceConfigName)
-	private readonly config: TransactionProcessorServiceConfig,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(TransactionProcessorServiceConfigName)
+    private readonly config: TransactionProcessorServiceConfig,
   ) {}
 
   @Cron(CronExpression['EVERY_SECOND'])
